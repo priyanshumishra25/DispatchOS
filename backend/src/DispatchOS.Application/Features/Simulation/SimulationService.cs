@@ -13,7 +13,8 @@ namespace DispatchOS.Application.Features.Simulation;
 /// Controls simulation runs. Starting a run replaces the organisation's previous simulated
 /// dataset (fleet, orders, alerts, tracking). Non-simulated data is never modified.
 /// </summary>
-public sealed class SimulationService(DispatchDbContext db, RequestContext context, TransactionRunner tx, TimeProvider clock)
+public sealed class SimulationService(DispatchDbContext db, RequestContext context, TransactionRunner tx, TimeProvider clock,
+    Dispatch.OrderWorkflow workflow)
 {
     public static IReadOnlyList<ScenarioDto> Scenarios() => ScenarioCatalog.All
         .Select(s => new ScenarioDto(s.Kind, s.Name, s.Description, s.Demonstrates, s.DriverCount, s.InitialOrders, s.OnDutyFraction))
@@ -117,14 +118,17 @@ public sealed class SimulationService(DispatchDbContext db, RequestContext conte
     private async Task DeleteSimulatedDataAsync(CancellationToken ct)
     {
         var org = context.RequiredOrganisationId;
-        var holding = new[] { "Assigned", "EnRouteToPickup", "PickedUp", "InTransit" };
-        var blocked = await db.Database.SqlQuery<int>($"""
-            SELECT count(*)::int AS "Value" FROM orders o JOIN drivers d ON d.id = o.assigned_driver_id
-            WHERE o.organisation_id = {org} AND NOT o.is_simulated AND d.is_simulated AND o.status = ANY({holding})
-            """).SingleAsync(ct);
-        if (blocked > 0)
-            throw DomainException.Conflict("simulation.fleet_in_use",
-                $"{blocked} real order(s) are assigned to simulated drivers. Reassign them before resetting the simulation.");
+        // Real orders held by simulated drivers go back to the queue through the normal workflow (audited,
+        // streamed). Parcels already picked up by a simulated driver are recorded as failed so they can be re-queued.
+        var simDrivers = await db.Drivers.Where(d => d.IsSimulated).Select(d => d.Id).ToListAsync(ct);
+        var holdingStatuses = new[] { OrderStatus.Assigned, OrderStatus.EnRouteToPickup, OrderStatus.PickedUp, OrderStatus.InTransit };
+        var held = await db.Orders.Where(o => !o.IsSimulated && o.AssignedDriverId != null && simDrivers.Contains(o.AssignedDriverId.Value)
+                                              && holdingStatuses.Contains(o.Status)).OrderBy(o => o.Id).ToListAsync(ct);
+        foreach (var order in held)
+            await workflow.ApplyAsync(order, OrderStateMachine.IsReassignable(order.Status) ? Dispatch.OrderAction.Release : Dispatch.OrderAction.Fail,
+                "Simulated fleet replaced", ct);
+        if (held.Count > 0) await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
 
         await db.Database.ExecuteSqlAsync($"DELETE FROM customer_notifications WHERE organisation_id = {org} AND order_id IN (SELECT id FROM orders WHERE organisation_id = {org} AND is_simulated)", ct);
         await db.Database.ExecuteSqlAsync($"DELETE FROM orders WHERE organisation_id = {org} AND is_simulated", ct);

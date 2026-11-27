@@ -13,7 +13,13 @@ const factorLabels: [keyof NonNullable<ReturnType<typeof useRecommendations>["da
   ["distanceScore", "Distance"], ["etaScore", "Deadline"], ["workloadScore", "Workload"], ["vehicleSuitabilityScore", "Vehicle fit"], ["availabilityScore", "Availability"],
 ];
 
-export function AssignDialog({ order, open, onOpenChange }: { order: Order; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function AssignDialog({ order: liveOrder, open, onOpenChange }: { order: Order; open: boolean; onOpenChange: (o: boolean) => void }) {
+  // The decision is made against the order as the user saw it when opening the dialog. Live updates must not
+  // silently upgrade a stale decision to the new version (that would be a lost update); the server rejects it instead.
+  const [order, setOrder] = useState(liveOrder);
+  const [lastOpen, setLastOpen] = useState(open);
+  if (open !== lastOpen) { setLastOpen(open); if (open) setOrder(liveOrder); }
+  const changedSinceOpened = open && liveOrder.version !== order.version;
   const [strategy, setStrategy] = useState<DispatchStrategy>("Weighted");
   const rec = useRecommendations(open ? order.id : null, strategy);
   const assign = useAssign();
@@ -54,6 +60,11 @@ export function AssignDialog({ order, open, onOpenChange }: { order: Order; open
           )}
         </div>
 
+        {changedSinceOpened && (
+          <div role="status" className="mb-3 rounded-lg border border-amber/30 bg-amber/8 px-3 py-2 text-xs text-amber">
+            This order changed since you opened this dialog (now {liveOrder.status}{liveOrder.assignedDriverId ? ", assigned" : ""}). Assigning will be rejected; close and reopen to act on the latest version.
+          </div>
+        )}
         {rec.isLoading && <div className="grid gap-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>}
         {rec.data && rec.data.ranked.length === 0 && <EmptyState title="No eligible drivers" description={`${rec.data.excluded.length} driver(s) were excluded — see reasons below.`} />}
         {rec.data && (

@@ -131,4 +131,22 @@ public class SimulationIntegrationTests(DispatchApiFactory factory)
             return true;
         });
     }
+
+    [Fact]
+    public async Task Replacing_the_simulated_fleet_releases_real_orders_it_held()
+    {
+        var client = await ApiClient.LoginAsync(factory, Users.Dispatcher);
+        var run = await StartAsync(client, ScenarioKind.NormalOperations, 21);
+        await TickAsync(run.RunId, 1); // bootstrap: drivers on duty
+        var simDriver = await factory.WithDbAsync(client.OrganisationId, db => db.Drivers.AsNoTracking()
+            .Where(d => d.IsSimulated && d.AvailabilityStatus == Domain.Fleet.DriverAvailability.Available).OrderBy(d => d.CallSign).FirstAsync());
+        var real = await Fleet.OrderAsync(client);
+        await Fleet.AssignAsync(client, real, Application.Realtime.DriverSummaryDto.From(simDriver));
+        await client.PostAsync<object>("/api/v1/simulations/stop", null);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync<object>("/api/v1/simulations/reset", null)).Status);
+        var detail = (await client.GetAsync<Application.Features.Orders.OrderDetailDto>($"/api/v1/orders/{real.Id}")).Body!;
+        Assert.Equal(OrderStatus.Pending, detail.Order.Status);
+        Assert.Contains(detail.Timeline, t => t.Action == "order.pending" && t.Data!.Contains("Simulated fleet replaced"));
+    }
 }

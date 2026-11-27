@@ -88,8 +88,16 @@ public sealed class DispatchDbContext(
         b.Entity<CustomerNotification>().HasQueryFilter(e => e.OrganisationId == CurrentOrganisationId);
     }
 
-    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
-        throw new NotSupportedException("Use SaveChangesAsync so domain events are processed.");
+    /// <summary>
+    /// Synchronous saves are allowed only when no domain events are pending (e.g. the Data Protection
+    /// key store); otherwise events would be silently skipped.
+    /// </summary>
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        if (ChangeTracker.Entries<AggregateRoot>().Any(e => e.Entity.DomainEvents.Count > 0))
+            throw new NotSupportedException("Use SaveChangesAsync so domain events are processed.");
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {

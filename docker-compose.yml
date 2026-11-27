@@ -1,5 +1,13 @@
-# DispatchOS local stack. Development-only credentials; never reuse these values elsewhere.
+# DispatchOS local stack.
+#   cp .env.example .env   # set DEMO_PASSWORD
+#   docker compose up --build        → http://localhost:8080
+# Development-only credentials below; never reuse them elsewhere.
 name: dispatchos
+
+x-backend-env: &backend-env
+  ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+  ConnectionStrings__Postgres: Host=postgres;Port=5432;Database=dispatchos;Username=dispatchos;Password=${POSTGRES_PASSWORD:-dispatchos_dev_only}
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
 
 services:
   postgres:
@@ -17,6 +25,52 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  api:
+    build: { context: ./backend, target: api }
+    environment:
+      <<: *backend-env
+      Database__MigrateOnStartup: "true"
+      Seed__Enabled: "true"
+      Seed__DemoPassword: ${DEMO_PASSWORD:?Set DEMO_PASSWORD in .env (see .env.example)}
+      Workers__Enabled: "false"        # background work runs in the dedicated workers service
+      OpenApi__Enabled: "true"
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      # No curl in the runtime image; bash's /dev/tcp performs the HTTP probe.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+
+  workers:
+    build: { context: ./backend, target: workers }
+    environment:
+      <<: *backend-env
+      DOTNET_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+    depends_on:
+      api: { condition: service_healthy }   # api applies migrations first
+    deploy:
+      replicas: ${WORKER_REPLICAS:-1}        # safe to scale: leases + SKIP LOCKED claiming
+
+  frontend:
+    build: { context: ./frontend }
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api: { condition: service_healthy }
+
+  # Optional: OpenTelemetry traces, metrics and logs in the .NET Aspire dashboard.
+  #   OTEL_EXPORTER_OTLP_ENDPOINT=http://aspire-dashboard:18889 docker compose --profile observability up
+  aspire-dashboard:
+    profiles: ["observability"]
+    image: mcr.microsoft.com/dotnet/aspire-dashboard:9.5
+    environment:
+      DOTNET_DASHBOARD_UNSECURED_ALLOW_ANONYMOUS: "true"   # local only
+    ports:
+      - "18888:18888"
 
 volumes:
   pgdata:

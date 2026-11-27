@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { AssignDialog } from "@/features/orders/AssignDialog";
@@ -56,5 +57,41 @@ describe("AssignDialog", () => {
     expect(await screen.findByText(/your view was out of date/i)).toBeInTheDocument();
     expect(screen.getByText("Driver SYD-01 is at capacity (3/3).")).toBeInTheDocument();
     expect(closed).toBe(false);
+  });
+});
+
+function Harness() {
+  // Simulates the drawer passing the live (realtime-updated) order into an already-open dialog.
+  const [live, setLive] = useState(order({ version: 1 }));
+  return (
+    <>
+      <button onClick={() => setLive(order({ version: 2, status: "Assigned", assignedDriverId: "d9" }))}>simulate live update</button>
+      <AssignDialog order={live} open onOpenChange={() => {}} />
+    </>
+  );
+}
+
+describe("AssignDialog lost-update protection", () => {
+  it("keeps acting on the version the user saw and warns when the order changed underneath", async () => {
+    let body: Record<string, unknown> = {};
+    let reassignCalled = false;
+    server.use(
+      recommendations(),
+      http.post("*/api/v1/assignments", async ({ request }) => {
+        body = await request.json() as Record<string, unknown>;
+        return HttpResponse.json({ title: "Conflict", status: 409, code: "order.version_mismatch", detail: "Order DO-1 has changed." }, { status: 409 });
+      }),
+      http.post("*/api/v1/orders/:id/reassign", () => { reassignCalled = true; return HttpResponse.json({}); }),
+    );
+    renderWithProviders(<Harness />);
+    await screen.findByRole("list", { name: "Ranked drivers" });
+    fireEvent.click(screen.getByText("simulate live update", { selector: "button" })); // outside the modal: pointer-events disabled by design
+    expect(await screen.findByText(/changed since you opened this dialog/)).toBeInTheDocument();
+
+    const rows = within(screen.getByRole("list", { name: "Ranked drivers" })).getAllByRole("listitem");
+    await userEvent.click(within(rows[0]!).getByRole("button", { name: "Assign" }));
+    await waitFor(() => expect(body.expectedVersion).toBe(1)); // not silently upgraded to version 2
+    expect(reassignCalled).toBe(false);                         // and not turned into a reassignment
+    expect((await screen.findAllByText(/your view was out of date/i)).length).toBeGreaterThan(0);
   });
 });
