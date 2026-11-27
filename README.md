@@ -55,7 +55,7 @@ React SPA ──same origin──▶ nginx ──▶ ASP.NET Core API ×N ──
 Requirements: Docker Desktop.
 
 ```bash
-cp .env.example .env            # then set DEMO_PASSWORD (12+ chars, upper, lower, digit)
+cp .env.example .env            # then set DEMO_PASSWORD (12+ chars, upper, lower, digit; change it any time and restart)
 docker compose up -d --build    # first build takes a few minutes
 open http://localhost:8080
 ```

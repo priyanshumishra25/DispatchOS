@@ -83,11 +83,21 @@ public sealed class DevelopmentSeeder(
         {
             logger.LogWarning("Seed:DemoPassword is not set; demo users were not created. Set it via environment variable Seed__DemoPassword.");
         }
+        else if (await ValidatePasswordAsync(o.DemoPassword) is { } problems)
+        {
+            // Do not crash the API over a demo password; explain exactly what to change.
+            logger.LogError("Seed:DemoPassword (DEMO_PASSWORD) does not meet the password policy: {Problems}. Demo accounts were not created or updated.", problems);
+        }
         else
         {
             foreach (var (email, name, role, orgName) in DemoAccounts.Users)
             {
-                if (await users.FindByEmailAsync(email) is not null) continue;
+                var existing = await users.FindByEmailAsync(email);
+                if (existing is not null)
+                {
+                    await SyncDemoPasswordAsync(existing, o.DemoPassword);
+                    continue;
+                }
                 var user = new AppUser
                 {
                     Id = Guid.CreateVersion7(), UserName = email, Email = email, EmailConfirmed = true, DisplayName = name,
@@ -117,5 +127,32 @@ public sealed class DevelopmentSeeder(
                 logger.LogInformation("Seeded simulated Sydney fleet (paused Normal Operations run, seed 42)");
             }
         }
+    }
+
+    /// <summary>Development convenience: DEMO_PASSWORD is the source of truth for demo accounts.</summary>
+    private async Task SyncDemoPasswordAsync(AppUser user, string password)
+    {
+        if (await users.CheckPasswordAsync(user, password)) return;
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        var reset = await users.ResetPasswordAsync(user, token, password);
+        if (!reset.Succeeded)
+        {
+            logger.LogError("Could not update demo password for {Email}: {Errors}", user.Email, string.Join("; ", reset.Errors.Select(e => e.Description)));
+            return;
+        }
+        await users.SetLockoutEndDateAsync(user, null);
+        await users.ResetAccessFailedCountAsync(user);
+        logger.LogInformation("Demo password for {Email} updated from configuration", user.Email);
+    }
+
+    private async Task<string?> ValidatePasswordAsync(string password)
+    {
+        var errors = new List<string>();
+        foreach (var validator in users.PasswordValidators)
+        {
+            var r = await validator.ValidateAsync(users, null!, password);
+            if (!r.Succeeded) errors.AddRange(r.Errors.Select(e => e.Description));
+        }
+        return errors.Count == 0 ? null : string.Join(" ", errors);
     }
 }
