@@ -27,10 +27,6 @@ jobs:
         run: dotnet test --no-build -c Release --filter "FullyQualifiedName!~IntegrationTests" --logger "trx;LogFilePrefix=unit"
       - name: Integration tests (PostgreSQL via Testcontainers)
         run: dotnet test tests/DispatchOS.IntegrationTests --no-build -c Release --logger "trx;LogFilePrefix=integration"
-      - name: Check OpenAPI contract is up to date
-        run: |
-          dotnet tool restore
-          echo "OpenAPI document is generated from the running API; see docs/api-contracts.md"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: backend-test-results, path: backend/**/TestResults/*.trx }

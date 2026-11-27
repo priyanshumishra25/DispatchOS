@@ -56,7 +56,7 @@ export default function OverviewPage() {
             {feed.length === 0 && <EmptyState title="Waiting for events" description="Resume the simulation or create an order to see live activity." />}
             <AnimatePresence initial={false} mode="sync">
               {feed.slice(0, 40).map((f) => (
-                <motion.li key={f.id} initial={{ opacity: 0, backgroundColor: "var(--accent-soft)" }} animate={{ opacity: 1, backgroundColor: "rgba(0,0,0,0)" }} transition={{ duration: 0.6 }} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+                <motion.li key={f.id} initial={{ backgroundColor: "var(--accent-soft)" }} animate={{ backgroundColor: "rgba(0,0,0,0)" }} transition={{ duration: 1.2 }} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2">
                   <span className={cn("size-1.5 shrink-0 rounded-full", dotFor(f.type))} />
                   <button className="min-w-0 flex-1 truncate text-left text-[13px]" onClick={() => (f.orderId ? openOrder(f.orderId) : f.driverId && openDriver(f.driverId))}>{f.title}</button>
                   <span className="font-mono text-[10px] text-faint">#{f.sequence}</span>

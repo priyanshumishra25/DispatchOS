@@ -1,0 +1,55 @@
+{
+  "testRunDurationMs": 60452.606292,
+  "metrics": {
+    "http_req_duration": {
+      "avg": 17.574524738219925,
+      "min": 1.059416,
+      "med": 6.124667,
+      "max": 125.254459,
+      "p(90)": 58.099458,
+      "p(95)": 87.12043749999998
+    },
+    "checks": {
+      "rate": 1,
+      "passes": 3606,
+      "fails": 0
+    },
+    "iterations": {
+      "count": 1042,
+      "rate": 17.236643114556554
+    },
+    "assignment_conflicts": {
+      "count": 592,
+      "rate": 9.792795320362265
+    },
+    "unexpected_responses": {
+      "rate": 0,
+      "passes": 0,
+      "fails": 3606
+    },
+    "http_reqs": {
+      "count": 4011,
+      "rate": 66.34949667225176
+    },
+    "http_req_duration{kind:write}": {
+      "avg": 7.837850202543144,
+      "min": 1.67925,
+      "med": 5.745333,
+      "max": 52.963625,
+      "p(90)": 14.513625,
+      "p(95)": 18.467542
+    },
+    "read_latency": {
+      "p(95)": 93.80050839999998,
+      "avg": 22.57578982587803,
+      "min": 1.327042,
+      "med": 9.204166,
+      "max": 125.254459,
+      "p(90)": 78.4233086
+    },
+    "assignments_created": {
+      "count": 8,
+      "rate": 0.13233507189678737
+    }
+  }
+}

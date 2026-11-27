@@ -35,26 +35,31 @@ function login(email) {
   const res = http.post(`${BASE}/api/v1/auth/login`, JSON.stringify({ email, password: PASSWORD }),
     { headers: { "Content-Type": "application/json", "X-XSRF-TOKEN": token } });
   if (res.status !== 200) throw new Error(`login failed ${res.status}`);
-  token = jar.cookiesForURL(BASE)["XSRF-TOKEN"][0];
-  return { "Content-Type": "application/json", "X-XSRF-TOKEN": token };
+  const cookies = jar.cookiesForURL(BASE);
+  return { cookies: Object.fromEntries(Object.entries(cookies).map(([k, v]) => [k, v[0]])), token: cookies["XSRF-TOKEN"][0] };
 }
 
-let headers;
-function session() {
-  headers ??= login(DISPATCHERS[__VU % DISPATCHERS.length]);
-  return headers;
+// Log in once per dispatcher (login is rate-limited by design) and share the sessions across VUs,
+// as real dispatchers keep one session open.
+function session(data) {
+  // k6 resets each VU's cookie jar at the start of every iteration, so re-apply the shared session.
+  const s = data.sessions[__VU % data.sessions.length];
+  const jar = http.cookieJar();
+  for (const [name, value] of Object.entries(s.cookies)) jar.set(BASE, name, value);
+  return { "Content-Type": "application/json", "X-XSRF-TOKEN": s.token };
 }
 
 export function setup() {
   if (!PASSWORD) throw new Error("Set DEMO_PASSWORD");
-  const h = login(DISPATCHERS[0]);
+  const sessions = DISPATCHERS.map((email) => { http.cookieJar().clear(BASE); return login(email); });
+  const h = { "Content-Type": "application/json", "X-XSRF-TOKEN": sessions[0].token };
   // A pool of eligible drivers: the simulated fleet must be running (or on duty).
   const drivers = http.get(`${BASE}/api/v1/drivers?Status=Available&Status=Assigned&PageSize=50`, { headers: h }).json("items");
-  return { driverIds: drivers.map((d) => d.id) };
+  return { sessions, driverIds: drivers.map((d) => d.id) };
 }
 
-export function dashboard() {
-  const h = session();
+export function dashboard(data) {
+  const h = session(data);
   group("dashboard", () => {
     for (const url of ["/api/v1/realtime/snapshot", "/api/v1/analytics/overview", "/api/v1/orders?PageSize=25", "/api/v1/drivers?PageSize=25", "/api/v1/alerts?open=true"]) {
       const r = http.get(`${BASE}${url}`, { headers: h, tags: { kind: "read", endpoint: url.split("?")[0] } });
@@ -75,8 +80,8 @@ function newOrder() {
   };
 }
 
-export function createOrders() {
-  const h = session();
+export function createOrders(data) {
+  const h = session(data);
   const r = http.post(`${BASE}/api/v1/orders`, JSON.stringify(newOrder()), { headers: { ...h, "Idempotency-Key": `${__VU}-${__ITER}-${Date.now()}` }, tags: { kind: "write" } });
   unexpected.add(r.status !== 201);
   check(r, { "order created": (x) => x.status === 201 });
@@ -84,7 +89,7 @@ export function createOrders() {
 
 /** Every VU creates an order, then all VUs race to assign recent orders to the same few drivers. */
 export function contend(data) {
-  const h = session();
+  const h = session(data);
   const created = http.post(`${BASE}/api/v1/orders`, JSON.stringify(newOrder()), { headers: h, tags: { kind: "write" } }).json();
   const pending = http.get(`${BASE}/api/v1/orders?Status=Pending&PageSize=5&Sort=-createdAt`, { headers: h }).json("items");
   const targets = [created, ...pending].slice(0, 3);
