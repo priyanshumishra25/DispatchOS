@@ -42,3 +42,15 @@ export async function createOrder(page: Page, customer: string): Promise<string>
   await expect(page.getByRole("dialog").getByText(reference)).toBeVisible();
   return reference;
 }
+
+/**
+ * Guarantees eligible drivers exist. A fresh database has the simulated fleet seeded *paused at tick 0*,
+ * i.e. nobody on shift yet. Start a run (bootstraps drivers on duty), wait for availability, then pause so
+ * drivers do not fill up or move during the test.
+ */
+export async function ensureFleetOnDuty(page: Page) {
+  await simulationAction(page, "Start");
+  await expect(page.getByTestId("kpi-available")).toContainText(/drivers\s*[1-9]/, { timeout: 30_000 });
+  await simulationAction(page, "Pause");
+  await expect(page.getByTestId("simulation-indicator")).toContainText("Simulation paused");
+}

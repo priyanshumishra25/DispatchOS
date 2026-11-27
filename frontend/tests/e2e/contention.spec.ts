@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { createOrder, login } from "./helpers";
+import { createOrder, ensureFleetOnDuty, login } from "./helpers";
 
 test("two dispatchers race to assign the same order: one wins, the other recovers from the conflict", async ({ browser }) => {
   const alice = await (await browser.newContext()).newPage();
   const bob = await (await browser.newContext()).newPage();
   await login(alice, "dispatcher@harbourcity.demo");
   await login(bob, "dispatcher2@harbourcity.demo");
+  await ensureFleetOnDuty(alice);
 
   const reference = await createOrder(alice, `Contention ${Date.now()}`);
   const orderUrl = alice.url();

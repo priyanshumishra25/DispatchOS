@@ -7,7 +7,7 @@ test("dispatcher creates, assigns and completes a delivery with live updates and
   // Start a simulation so a fleet is on shift and moving.
   await simulationAction(page, "Start");
   await expect(page.getByTestId("simulation-indicator")).toContainText("Simulation running");
-  await expect(page.getByTestId("kpi-available")).not.toContainText(/^Available drivers0/, { timeout: 30_000 });
+  await expect(page.getByTestId("kpi-available")).toContainText(/drivers\s*[1-9]/, { timeout: 30_000 });
 
   const reference = await createOrder(page, `E2E Customer ${Date.now()}`);
   const drawer = page.getByRole("dialog");
