@@ -60,6 +60,9 @@ public static class SimulationEngine
         DispatchStrategyKind strategy = DispatchStrategyKind.Weighted)
     {
         var rng = Pcg32.ForTick(seed, world.Tick);
+        // Demand (order arrivals) draws from its own stream so it is identical regardless of dispatch
+        // decisions ("common random numbers") — strategy comparisons then differ only by dispatch.
+        var demand = Pcg32.ForTick(seed, world.Tick, salt: 0xDE3A9D);
         var actions = new List<SimAction>();
         var drivers = world.Drivers.OrderBy(d => d.CallSign, StringComparer.Ordinal).ToList();
 
@@ -69,7 +72,7 @@ public static class SimulationEngine
             foreach (var d in drivers.Take(onDuty).Where(d => !d.OnDuty))
                 Emit(new SetOnDutyAction(d.Id, d.CallSign));
             for (var i = 0; i < scenario.InitialOrders; i++)
-                CreateOrder(rng, initial: true);
+                CreateOrder(demand, initial: true);
             state.Bootstrapped = true;
             return new TickPlan(actions);
         }
@@ -197,11 +200,11 @@ public static class SimulationEngine
 
         void Arrivals()
         {
-            var n = rng.Poisson(scenario.ArrivalRateAt(world.Tick));
-            for (var i = 0; i < n; i++) CreateOrder(rng, initial: false);
+            var n = demand.Poisson(scenario.ArrivalRateAt(world.Tick));
+            for (var i = 0; i < n; i++) CreateOrder(demand, initial: false);
             if (scenario.UrgentBurstEvery > 0 && world.Tick % scenario.UrgentBurstEvery == 0)
                 for (var i = 0; i < scenario.UrgentBurstSize; i++)
-                    CreateOrder(rng, initial: false, forcedPriority: OrderPriority.Urgent, forcedZone: "Sydney CBD");
+                    CreateOrder(demand, initial: false, forcedPriority: OrderPriority.Urgent, forcedZone: "Sydney CBD");
         }
 
         void Dispatch()
