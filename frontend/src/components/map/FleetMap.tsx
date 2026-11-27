@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import maplibregl, { type GeoJSONSource, type Map as MlMap } from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource, Map as MlMap } from "maplibre-gl";
+// MapLibre 6 runs its tile worker from a separate ES module; let Vite emit it as an asset and point MapLibre at it.
+import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { FeatureCollection, Feature, Point, LineString } from "geojson";
 import { useTheme } from "@/hooks/useTheme";
 import { cn } from "@/lib/utils";
 import { driverStatusMeta, isOpen } from "@/lib/domain";
 import type { Driver, DriverAvailability, Order } from "@/types";
+
+maplibregl.setWorkerUrl(workerUrl);
 
 const STYLES = {
   dark: "https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json",
