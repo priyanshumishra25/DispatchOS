@@ -9,6 +9,7 @@ using DispatchOS.Domain.Fleet;
 using DispatchOS.Domain.Orders;
 using DispatchOS.Domain.Organisations;
 using DispatchOS.Domain.Simulation;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -24,8 +25,11 @@ public sealed class DispatchDbContext(
     DbContextOptions<DispatchDbContext> options,
     RequestContext requestContext,
     TimeProvider clock)
-    : IdentityDbContext<AppUser, AppRole, Guid>(options)
+    : IdentityDbContext<AppUser, AppRole, Guid>(options), IDataProtectionKeyContext
 {
+    /// <summary>ASP.NET Core Data Protection key ring, shared by all API replicas (cookie encryption).</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
     public DbSet<Organisation> Organisations => Set<Organisation>();
     public DbSet<DeliveryOrder> Orders => Set<DeliveryOrder>();
     public DbSet<Driver> Drivers => Set<Driver>();

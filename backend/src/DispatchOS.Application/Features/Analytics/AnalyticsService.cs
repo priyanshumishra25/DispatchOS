@@ -74,8 +74,8 @@ public sealed partial class AnalyticsService(DispatchDbContext db, RequestContex
             P("org", org), P("since", since), P("risk", riskCutoff));
 
         var failed = await QuerySingleAsync("""
-            SELECT count(*) FROM audit_events
-            WHERE organisation_id = @org AND action = 'order.failed' AND occurred_at >= @since
+            SELECT count(*) FROM audit_events a JOIN orders o ON o.id = a.aggregate_id
+            WHERE a.organisation_id = @org AND a.action = 'order.failed' AND a.occurred_at >= @since
             """, r => Int(r, 0), ct, P("org", org), P("since", since));
 
         var d = await QuerySingleAsync("""
@@ -123,9 +123,10 @@ public sealed partial class AnalyticsService(DispatchDbContext db, RequestContex
               FROM orders o WHERE o.organisation_id = @org AND o.delivered_at >= @from AND o.delivered_at < @to GROUP BY 1
             ),
             failed AS (
-              SELECT date_trunc('{unit}', occurred_at AT TIME ZONE @tz) AS b, count(*) AS c
-              FROM audit_events WHERE organisation_id = @org AND action = 'order.failed'
-                AND occurred_at >= @from AND occurred_at < @to GROUP BY 1
+              SELECT date_trunc('{unit}', a.occurred_at AT TIME ZONE @tz) AS b, count(*) AS c
+              FROM audit_events a JOIN orders o ON o.id = a.aggregate_id
+              WHERE a.organisation_id = @org AND a.action = 'order.failed'
+                AND a.occurred_at >= @from AND a.occurred_at < @to GROUP BY 1
             )
             SELECT buckets.b AT TIME ZONE @tz, coalesce(created.c, 0), coalesce(delivered.c, 0),
                    coalesce(delivered.on_time, 0), coalesce(failed.c, 0), delivered.avg_min
@@ -179,20 +180,22 @@ public sealed partial class AnalyticsService(DispatchDbContext db, RequestContex
             )
             SELECT d.id, d.call_sign, d.name, d.availability_status,
                    coalesce((SELECT sum(extract(epoch FROM upper(r) - lower(r))) FROM unnest(s.busy) AS r), 0),
-                   coalesce(s.assignments, 0), coalesce(s.delivered, 0), coalesce(s.failed, 0)
+                   coalesce(s.assignments, 0), coalesce(s.delivered, 0), coalesce(s.failed, 0),
+                   extract(epoch FROM @to - greatest(@from, d.created_at))
             FROM drivers d LEFT JOIN spans s ON s.driver_id = d.id
-            WHERE d.organisation_id = @org
+            WHERE d.organisation_id = @org AND d.created_at < @to
             ORDER BY d.call_sign
             """, r =>
             {
                 var busy = Dbl(r, 4) ?? 0;
+                var window = Math.Max(1, Dbl(r, 8) ?? windowSeconds); // drivers created mid-window are measured from creation
                 return new DriverUtilisationDto(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetString(3),
-                    Math.Round(busy, 0), Math.Round(Math.Min(1, busy / windowSeconds), 4), Int(r, 5), Int(r, 6), Int(r, 7));
+                    Math.Round(busy, 0), Math.Round(Math.Min(1, busy / window), 4), Int(r, 5), Int(r, 6), Int(r, 7));
             }, ct, P("org", org), P("from", start), P("to", end), P("now", now));
 
         var fleet = rows.Count == 0 ? 0 : Math.Round(rows.Average(x => x.Utilisation), 4);
         return new UtilisationDto(start, end,
-            "Share of the window during which the driver held at least one active assignment (overlaps merged).",
+            "Share of the window (from the driver's creation, if later) during which the driver held at least one active assignment; overlaps merged.",
             fleet, rows);
     }
 

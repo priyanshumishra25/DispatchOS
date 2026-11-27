@@ -44,7 +44,7 @@ public class SimulationIntegrationTests(DispatchApiFactory factory)
         await factory.WithDbAsync(client.OrganisationId, async db =>
         {
             var orders = await db.Orders.AsNoTracking().Where(o => o.SimulationRunId == run.RunId).ToListAsync();
-            Assert.True(orders.Count >= 300);
+            Assert.True(orders.Count >= ScenarioCatalog.Get(ScenarioKind.NormalOperations).InitialOrders);
             Assert.All(orders, o => Assert.True(o.IsSimulated));
             Assert.Contains(orders, o => o.Status != OrderStatus.Pending);
             Assert.True(await db.Assignments.CountAsync(a => a.AssignmentMethod == AssignmentMethod.Simulation) > 0);

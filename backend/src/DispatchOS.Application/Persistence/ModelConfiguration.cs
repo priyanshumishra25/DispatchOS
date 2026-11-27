@@ -24,6 +24,7 @@ internal static class ModelConfiguration
     public static void Apply(ModelBuilder b)
     {
         Identity(b);
+        b.Entity<Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey>().ToTable("data_protection_keys");
 
         b.Entity<Organisation>(e =>
         {

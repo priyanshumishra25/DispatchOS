@@ -214,7 +214,8 @@ public static class SimulationEngine
                 .ToList();
             if (pending.Count == 0) return;
             var candidates = drivers.Select(d => new DispatchCandidate(d.Id, d.CallSign, d.Position, d.Status,
-                world.ActiveCount(d.Id), d.Capacity, d.VehicleType, d.VehicleCapacityKg, d.VehicleOperational)).ToList();
+                world.ActiveCount(d.Id), d.Capacity, d.VehicleType, d.VehicleCapacityKg, d.VehicleOperational,
+                LastQueuedDropoff(d.Id))).ToList();
             var plan = BatchDispatchPlanner.Plan(pending, candidates, world.SimTime, strategy, maxAssignments: 40);
 
             var contended = 0;
@@ -244,6 +245,11 @@ public static class SimulationEngine
         }
 
         // ---- helpers -------------------------------------------------------------------------
+
+        GeoPoint? LastQueuedDropoff(Guid driverId) =>
+            world.Orders.Where(o => o.DriverId == driverId && OrderStateMachine.HoldsDriverCapacity(o.Status))
+                .OrderByDescending(o => o.AssignSeq).ThenByDescending(o => o.ReferenceNumber, StringComparer.Ordinal)
+                .Select(o => (GeoPoint?)o.Dropoff).FirstOrDefault();
 
         SimOrder? CurrentTask(Guid driverId) =>
             world.Orders.Where(o => o.DriverId == driverId && OrderStateMachine.HoldsDriverCapacity(o.Status))

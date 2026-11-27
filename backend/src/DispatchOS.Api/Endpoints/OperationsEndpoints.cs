@@ -26,6 +26,8 @@ namespace DispatchOS.Api.Endpoints;
 /// Thin HTTP adapters: bind, validate, authorise, delegate to an application service, return a DTO.
 /// No business rules live here.
 /// </summary>
+public sealed record ZoneDto(string Name, double Latitude, double Longitude, double RadiusKm, IReadOnlyList<string> Streets);
+
 public static class OperationsEndpoints
 {
     public static void MapOperationsEndpoints(this IEndpointRouteBuilder app)
@@ -179,6 +181,11 @@ public static class OperationsEndpoints
 
     private static void MapSimulations(IEndpointRouteBuilder app)
     {
+        app.MapGet("/api/v1/reference/zones", () => Domain.Simulation.SydneyGeography.Zones
+                .Select(z => new ZoneDto(z.Name, z.Centre.Latitude, z.Centre.Longitude, z.RadiusKm, z.Streets)).ToList())
+            .WithTags("Reference").RequireAuthorization(Policies.CanView)
+            .WithSummary("Operational zones of the default Sydney region (used by the simulator and order forms).");
+
         var g = app.MapGroup("/api/v1/simulations").WithTags("Simulation").RequireAuthorization(Policies.CanView);
         g.MapGet("/scenarios", () => SimulationService.Scenarios());
         g.MapGet("/current", async Task<IResult> (SimulationService s, CancellationToken ct) =>

@@ -171,7 +171,18 @@ public sealed class AssignmentService(
         }, ct);
     }
 
-    public async Task<List<DispatchCandidate>> LoadCandidatesAsync(CancellationToken ct) =>
+    public async Task<List<DispatchCandidate>> LoadCandidatesAsync(CancellationToken ct)
+    {
+        var candidates = await LoadBaseCandidatesAsync(ct);
+        // Projected position: drop-off of each driver's most recently assigned active order.
+        var holding = new[] { OrderStatus.Assigned, OrderStatus.EnRouteToPickup, OrderStatus.PickedUp, OrderStatus.InTransit };
+        var queued = await db.Orders.AsNoTracking().Where(o => o.AssignedDriverId != null && holding.Contains(o.Status))
+            .Select(o => new { DriverId = o.AssignedDriverId!.Value, o.AssignedAt, o.Dropoff.Latitude, o.Dropoff.Longitude }).ToListAsync(ct);
+        var last = queued.GroupBy(q => q.DriverId).ToDictionary(g => g.Key, g => g.MaxBy(q => q.AssignedAt)!);
+        return candidates.Select(c => last.TryGetValue(c.DriverId, out var q) ? c with { ProjectedLocation = new GeoPoint(q.Latitude, q.Longitude) } : c).ToList();
+    }
+
+    private async Task<List<DispatchCandidate>> LoadBaseCandidatesAsync(CancellationToken ct) =>
         await (from d in db.Drivers.AsNoTracking()
                join v in db.Vehicles.AsNoTracking() on d.AssignedVehicleId equals v.Id into vj
                from v in vj.DefaultIfEmpty()

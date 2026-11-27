@@ -23,7 +23,12 @@ public sealed record DispatchOrder(
 public sealed record DispatchCandidate(
     Guid DriverId, string CallSign, GeoPoint? Location, DriverAvailability Availability,
     int ActiveAssignments, int MaximumCapacity,
-    VehicleType? VehicleType, decimal? VehicleCapacityKg, bool VehicleOperational);
+    VehicleType? VehicleType, decimal? VehicleCapacityKg, bool VehicleOperational,
+    GeoPoint? ProjectedLocation = null)
+{
+    /// <summary>Where the driver will be when their queued work is done (last queued drop-off), else where they are.</summary>
+    public GeoPoint? PositionWhenFree => ProjectedLocation ?? Location;
+}
 
 public sealed record ScoreFactors(
     double DistanceScore, double WorkloadScore, double AvailabilityScore,
@@ -64,6 +69,7 @@ public sealed record DispatchDecision(
         "Distances are straight-line (Haversine) kilometres, not road distances.",
         $"Travel time assumes road distance ≈ {TravelEstimator.RoadDetourFactor}× straight-line at {TravelEstimator.AverageUrbanSpeedKmh} km/h.",
         $"Each order already held by a driver adds {DispatchScorer.QueuePenaltyMinutes} minutes before they reach a new pickup.",
+        "Weighted strategy: for drivers with queued work, distance is measured from the drop-off of their last queued order (where they will be when free). Baselines use the current position.",
         "Drivers without a known location receive a distance score of 0.",
     ];
 }
@@ -75,7 +81,7 @@ public sealed record DispatchDecision(
 /// </summary>
 public static class DispatchScorer
 {
-    public const double DistanceDecayKm = 5.0;
+    public const double DistanceDecayKm = 3.0;
     public const int QueuePenaltyMinutes = 12;
 
     public static DispatchDecision Decide(
@@ -94,7 +100,7 @@ public static class DispatchScorer
                 excluded.Add(new ExcludedCandidate(c.DriverId, c.CallSign, reason));
                 continue;
             }
-            ranked.Add(Score(order, c, weights, now));
+            ranked.Add(Score(order, c, weights, now, useProjected: strategy == DispatchStrategyKind.Weighted));
         }
 
         IOrderedEnumerable<ScoredCandidate> ordered = strategy switch
@@ -125,9 +131,10 @@ public static class DispatchScorer
         return null;
     }
 
-    public static ScoredCandidate Score(DispatchOrder order, DispatchCandidate c, ScoreWeights w, DateTimeOffset now)
+    public static ScoredCandidate Score(DispatchOrder order, DispatchCandidate c, ScoreWeights w, DateTimeOffset now, bool useProjected = true)
     {
-        var distanceKm = c.Location is { } loc ? GeoMath.HaversineKm(loc, order.Pickup) : double.PositiveInfinity;
+        var origin = useProjected ? c.PositionWhenFree : c.Location;
+        var distanceKm = origin is { } loc ? GeoMath.HaversineKm(loc, order.Pickup) : double.PositiveInfinity;
         var distanceScore = double.IsPositiveInfinity(distanceKm) ? 0 : Math.Exp(-distanceKm / DistanceDecayKm);
 
         var workloadScore = c.MaximumCapacity == 0 ? 0 : 1.0 - (double)c.ActiveAssignments / c.MaximumCapacity;
@@ -212,6 +219,7 @@ public static class BatchDispatchPlanner
             pool[chosen.DriverId] = c with
             {
                 ActiveAssignments = c.ActiveAssignments + 1,
+                ProjectedLocation = order.Dropoff,
                 Availability = c.Availability == DriverAvailability.Available ? DriverAvailability.Assigned : c.Availability,
             };
         }

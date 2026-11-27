@@ -11,9 +11,9 @@ public sealed record ScenarioDefinition
     public required string Demonstrates { get; init; }
     public int DriverCount { get; init; } = 50;
     public double OnDutyFraction { get; init; } = 0.9;
-    public int InitialOrders { get; init; } = 300;
-    /// <summary>Mean new orders per tick (Poisson) outside surges.</summary>
-    public double ArrivalRate { get; init; } = 0.45;
+    public int InitialOrders { get; init; } = 150;
+    /// <summary>Mean new orders per tick (Poisson) outside surges. 0.42/tick ≈ 76 orders per simulated hour.</summary>
+    public double ArrivalRate { get; init; } = 0.42;
     public double SurgeArrivalRate { get; init; } = 0;
     public long SurgeStartTick { get; init; }
     public long SurgeEndTick { get; init; }
@@ -46,20 +46,20 @@ public static class ScenarioCatalog
         {
             Kind = ScenarioKind.NormalOperations,
             Name = "Normal Operations",
-            Description = "A typical weekday: 50 drivers, 300 open deliveries, steady arrivals, occasional delays and failures.",
+            Description = "A typical weekday: 50 drivers, a 150-order opening backlog, steady arrivals, occasional delays and failures.",
             Demonstrates = "Automatic dispatch, live movement, lifecycle transitions, on-time tracking.",
         },
         new()
         {
             Kind = ScenarioKind.PeakHourSurge,
             Name = "Peak-Hour Surge",
-            Description = "Arrivals more than triple for a window of simulated time; every driver is on shift.",
+            Description = "Arrivals more than triple for one simulated hour; every driver is on shift.",
             Demonstrates = "Queue growth, capacity saturation, at-risk detection and recovery after the surge.",
             OnDutyFraction = 1.0,
-            InitialOrders = 200,
-            SurgeArrivalRate = 1.6,
-            SurgeStartTick = 30,
-            SurgeEndTick = 210,
+            InitialOrders = 120,
+            SurgeArrivalRate = 1.8,
+            SurgeStartTick = 60,
+            SurgeEndTick = 240,
         },
         new()
         {

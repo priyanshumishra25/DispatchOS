@@ -7,6 +7,7 @@ using DispatchOS.Application;
 using DispatchOS.Application.Common;
 using DispatchOS.Application.Persistence;
 using DispatchOS.Application.Seeding;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -35,10 +36,13 @@ builder.Services.AddSingleton<RequestContextAccessor>();
 if (config.GetValue("Workers:Enabled", true)) builder.Services.AddDispatchWorkers(config);
 
 builder.Services.AddDispatchIdentity(env);
+// Key ring in PostgreSQL so auth cookies stay valid across restarts and replicas.
+builder.Services.AddDataProtection().PersistKeysToDbContext<DispatchDbContext>().SetApplicationName("DispatchOS");
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
     o.SerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.Never;
+    o.SerializerOptions.NumberHandling = JsonNumberHandling.Strict; // numbers are numbers in the contract
 });
 builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ctx =>
 {

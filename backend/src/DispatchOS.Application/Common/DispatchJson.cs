@@ -12,6 +12,7 @@ public static class DispatchJson
     {
         var o = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         o.Converters.Add(new JsonStringEnumConverter());
+        o.NumberHandling = JsonNumberHandling.Strict;
         return o;
     }
 

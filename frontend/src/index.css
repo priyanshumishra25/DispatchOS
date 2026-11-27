@@ -1,0 +1,121 @@
+@import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Design tokens. Dark is the default operations theme; light mode is fully supported. */
+:root {
+  --bg: #f5f4f0;
+  --surface: #ffffff;
+  --surface-2: #f0eee8;
+  --surface-3: #e7e4dc;
+  --border: #e2dfd6;
+  --border-strong: #cfcbc0;
+  --text: #16171a;
+  --muted: #5f5c55;
+  --faint: #8d897f;
+  --accent: #4f7a00;
+  --accent-fill: #b6e83a;
+  --accent-fg: #10130a;
+  --accent-soft: color-mix(in oklab, #b6e83a 22%, transparent);
+  --amber: #b86e00;
+  --red: #c8372a;
+  --blue: #2563c9;
+  --violet: #6b4fd8;
+  --green: #128a55;
+  --ring: #4f7a00;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px -12px rgb(0 0 0 / 0.12);
+  /* Chart series (validated with the dataviz palette checks for this surface) */
+  --chart-1: #5c8a00;
+  --chart-2: #2563c9;
+  --chart-3: #e76624;
+  --chart-grid: #ebe8e0;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #0c0d0f;
+  --surface: #131417;
+  --surface-2: #191b1f;
+  --surface-3: #21242a;
+  --border: #24272d;
+  --border-strong: #31353c;
+  --text: #f2efe7;
+  --muted: #a19d93;
+  --faint: #6f6c65;
+  --accent: #c8f560;
+  --accent-fill: #c8f560;
+  --accent-fg: #0c0d0f;
+  --accent-soft: color-mix(in oklab, #c8f560 14%, transparent);
+  --amber: #f4b13f;
+  --red: #f2675a;
+  --blue: #7db6ff;
+  --violet: #b29dff;
+  --green: #5edc9c;
+  --ring: #c8f560;
+  --shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -16px rgb(0 0 0 / 0.6);
+  --chart-1: #7fa823;
+  --chart-2: #338ced;
+  --chart-3: #e76624;
+  --chart-grid: #1f2226;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, monospace;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-fill: var(--accent-fill);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-amber: var(--amber);
+  --color-red: var(--red);
+  --color-blue: var(--blue);
+  --color-violet: var(--violet);
+  --color-green: var(--green);
+  --color-ring: var(--ring);
+  --shadow-card: var(--shadow);
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01", "ss03";
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection { background: var(--accent-soft); }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 6px; }
+  * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+}
+
+@layer utilities {
+  .tabular { font-variant-numeric: tabular-nums; }
+  .hairline { box-shadow: inset 0 0 0 1px var(--border); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
+
+/* MapLibre chrome aligned with the theme */
+.maplibregl-ctrl-group { background: var(--surface) !important; border: 1px solid var(--border); box-shadow: none !important; }
+.maplibregl-ctrl-group button + button { border-top: 1px solid var(--border) !important; }
+.dark .maplibregl-ctrl-icon { filter: invert(1) brightness(0.9); }
+.maplibregl-ctrl-attrib { background: color-mix(in oklab, var(--surface) 80%, transparent) !important; color: var(--muted); font-size: 10px; }
+.maplibregl-ctrl-attrib a { color: var(--muted) !important; }
+.maplibregl-popup-content { background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; box-shadow: var(--shadow); }
+.maplibregl-popup-tip { display: none; }
