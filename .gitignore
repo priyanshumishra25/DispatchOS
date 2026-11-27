@@ -1,0 +1,28 @@
+# .NET
+bin/
+obj/
+*.user
+TestResults/
+coverage/
+*.trx
+# Node
+node_modules/
+dist/
+.vite/
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+# Env & secrets
+.env
+.env.*
+!.env.example
+*.pfx
+appsettings.*.local.json
+# OS / IDE
+.DS_Store
+.idea/
+.vs/
+.vscode/*
+!.vscode/extensions.json
+# Load test output
+loadtest/results/*.json

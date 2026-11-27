@@ -1,0 +1,22 @@
+# DispatchOS local stack. Development-only credentials; never reuse these values elsewhere.
+name: dispatchos
+
+services:
+  postgres:
+    image: postgres:17.6-alpine
+    environment:
+      POSTGRES_DB: dispatchos
+      POSTGRES_USER: dispatchos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dispatchos_dev_only}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dispatchos -d dispatchos"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
